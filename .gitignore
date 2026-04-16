@@ -6,3 +6,12 @@ Build/
 Builds/
 Logs/
 UserSettings/
+*.gguf
+Assets/StreamingAssets/Models/
+Library/
+Temp/
+Obj/
+Build/
+Assets/Packages/
+Assets/_Recovery/
+*.gguf

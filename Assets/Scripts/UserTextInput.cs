@@ -7,12 +7,11 @@ public class ChatInputHandler : MonoBehaviour
     [SerializeField] private TMP_InputField inputField;
     [SerializeField] private Button sendButton;
     [SerializeField] private TMP_Text chatOutput;
+    [SerializeField] private LocalLLM llm;
 
     private void Start()
     {
         sendButton.onClick.AddListener(SendMessage);
-
-        // Optional: let Enter submit too
         inputField.onSubmit.AddListener(OnSubmitFromInput);
     }
 
@@ -27,19 +26,17 @@ public class ChatInputHandler : MonoBehaviour
         SendMessage();
     }
 
-    public void SendMessage()
+    async void SendMessage()
     {
         string userMessage = inputField.text.Trim();
-
-        if (string.IsNullOrEmpty(userMessage))
-            return;
+        if (string.IsNullOrEmpty(userMessage)) return;
 
         chatOutput.text += $"\nUser: {userMessage}";
-
-        // This is where your LLM call will go later
-        Debug.Log("Sending to system: " + userMessage);
-
         inputField.text = "";
+
+        string response = await llm.Ask(userMessage);
+
+        chatOutput.text += $"\nNPC: {response}";
         inputField.ActivateInputField();
     }
 }
