@@ -4,7 +4,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.Networking;
 
-public class OllamaChat : MonoBehaviour
+public class OllamaPositionChooser : MonoBehaviour
 {
     [SerializeField] private TMP_InputField inputField;
     [SerializeField] private TMP_Text chatOutput;
@@ -12,6 +12,15 @@ public class OllamaChat : MonoBehaviour
     [Header("Ollama")]
     [SerializeField] private string ollamaUrl = "http://localhost:11434/api/chat";
     [SerializeField] private string modelName = "phi3:3.8b";
+
+    [Header("Object + Predefined Positions")]
+    [SerializeField] private Transform objectToMove;
+    [SerializeField] private Transform leftPoint;
+    [SerializeField] private Transform centerPoint;
+    [SerializeField] private Transform rightPoint;
+    [SerializeField] private float moveSpeed = 5f;
+
+    private Coroutine moveCoroutine;
 
     [System.Serializable]
     public class Message
@@ -43,6 +52,13 @@ public class OllamaChat : MonoBehaviour
         public bool done;
     }
 
+    [System.Serializable]
+    public class PositionChoice
+    {
+        public string position;
+        public string reply;
+    }
+
     public void SendMessageToOllama()
     {
         string userText = inputField.text.Trim();
@@ -65,7 +81,11 @@ public class OllamaChat : MonoBehaviour
                 new Message
                 {
                     role = "system",
-                    content = "You are a fictional character. Stay in character and reply briefly."
+                    content =
+                        "You are a fictional character. Stay in character and reply briefly. " +
+                        "Choose exactly one position from this list: [left, center, right]. " +
+                        "Return ONLY valid JSON in this exact format: " +
+                        "{\"position\":\"left\",\"reply\":\"I'll go over here.\"}"
                 },
                 new Message
                 {
@@ -93,13 +113,58 @@ public class OllamaChat : MonoBehaviour
 
         ChatResponse response = JsonUtility.FromJson<ChatResponse>(request.downloadHandler.text);
 
-        if (response != null && response.message != null)
-        {
-            chatOutput.text += $"\nNPC: {response.message.content}";
-        }
-        else
+        if (response == null || response.message == null || string.IsNullOrEmpty(response.message.content))
         {
             chatOutput.text += "\nNPC: [No valid response]";
+            yield break;
         }
+
+        PositionChoice choice = JsonUtility.FromJson<PositionChoice>(response.message.content);
+
+        if (choice == null || string.IsNullOrEmpty(choice.position))
+        {
+            chatOutput.text += "\nNPC: [Invalid position response]";
+            yield break;
+        }
+
+        chatOutput.text += $"\nNPC: {choice.reply}";
+        MoveToNamedPosition(choice.position.ToLower());
+    }
+
+    private void MoveToNamedPosition(string positionName)
+    {
+        Transform target = null;
+
+        switch (positionName)
+        {
+            case "left":
+                target = leftPoint;
+                break;
+            case "center":
+                target = centerPoint;
+                break;
+            case "right":
+                target = rightPoint;
+                break;
+            default:
+                Debug.LogWarning("Unknown position: " + positionName);
+                return;
+        }
+
+        if (moveCoroutine != null)
+            StopCoroutine(moveCoroutine);
+
+        moveCoroutine = StartCoroutine(SmoothMove(objectToMove, target.position));
+    }
+
+    private IEnumerator SmoothMove(Transform obj, Vector3 targetPos)
+    {
+        while (Vector3.Distance(obj.position, targetPos) > 0.01f)
+        {
+            obj.position = Vector3.MoveTowards(obj.position, targetPos, moveSpeed * Time.deltaTime);
+            yield return null;
+        }
+
+        obj.position = targetPos;
     }
 }
