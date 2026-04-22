@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Text;
+using System.Text.RegularExpressions;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Networking;
@@ -52,13 +53,6 @@ public class OllamaPositionChooser : MonoBehaviour
         public bool done;
     }
 
-    [System.Serializable]
-    public class PositionChoice
-    {
-        public string position;
-        public string reply;
-    }
-
     public void SendMessageToOllama()
     {
         string userText = inputField.text.Trim();
@@ -83,9 +77,10 @@ public class OllamaPositionChooser : MonoBehaviour
                     role = "system",
                     content =
                         "You are a fictional character. Stay in character and reply briefly. " +
-                        "Choose exactly one position from this list: [left, center, right]. " +
-                        "Return ONLY valid JSON in this exact format: " +
-                        "{\"position\":\"left\",\"reply\":\"I'll go over here.\"}"
+                        "You may optionally include exactly one movement command at the end " +
+                        "using this format: [MOVE:left], [MOVE:center], or [MOVE:right]. " +
+                        "Only include a MOVE command if the user clearly asks you to move or choose a position. " +
+                        "Otherwise just reply normally with no MOVE command."
                 },
                 new Message
                 {
@@ -111,7 +106,20 @@ public class OllamaPositionChooser : MonoBehaviour
             yield break;
         }
 
-        ChatResponse response = JsonUtility.FromJson<ChatResponse>(request.downloadHandler.text);
+        Debug.Log("Raw Ollama HTTP response: " + request.downloadHandler.text);
+
+        ChatResponse response = null;
+
+        try
+        {
+            response = JsonUtility.FromJson<ChatResponse>(request.downloadHandler.text);
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogError("Failed to parse Ollama wrapper JSON: " + e.Message);
+            chatOutput.text += "\nNPC: [Invalid Ollama response]";
+            yield break;
+        }
 
         if (response == null || response.message == null || string.IsNullOrEmpty(response.message.content))
         {
@@ -119,16 +127,33 @@ public class OllamaPositionChooser : MonoBehaviour
             yield break;
         }
 
-        PositionChoice choice = JsonUtility.FromJson<PositionChoice>(response.message.content);
+        string rawReply = response.message.content.Trim();
+        Debug.Log("Raw model reply: " + rawReply);
 
-        if (choice == null || string.IsNullOrEmpty(choice.position))
+        string cleanedReply = RemoveMoveCommand(rawReply, out string moveCommand);
+
+        chatOutput.text += $"\nNPC: {cleanedReply}";
+
+        if (!string.IsNullOrEmpty(moveCommand))
         {
-            chatOutput.text += "\nNPC: [Invalid position response]";
-            yield break;
+            MoveToNamedPosition(moveCommand);
         }
+    }
 
-        chatOutput.text += $"\nNPC: {choice.reply}";
-        MoveToNamedPosition(choice.position.ToLower());
+    private string RemoveMoveCommand(string text, out string moveCommand)
+    {
+        moveCommand = null;
+
+        Match match = Regex.Match(text, @"\[MOVE:(left|center|right)\]", RegexOptions.IgnoreCase);
+
+        if (!match.Success)
+            return text;
+
+        moveCommand = match.Groups[1].Value.ToLower();
+
+        string cleaned = Regex.Replace(text, @"\s*\[MOVE:(left|center|right)\]\s*", "", RegexOptions.IgnoreCase).Trim();
+
+        return string.IsNullOrEmpty(cleaned) ? "Moving." : cleaned;
     }
 
     private void MoveToNamedPosition(string positionName)

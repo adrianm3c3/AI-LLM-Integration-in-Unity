@@ -13,6 +13,16 @@ public class ChatInputHandler : MonoBehaviour
     {
         sendButton.onClick.AddListener(SendMessage);
         inputField.onSubmit.AddListener(OnSubmitFromInput);
+
+        sendButton.interactable = false;
+        inputField.interactable = false;
+    }
+
+    private void Update()
+    {
+        bool ready = llm != null && llm.IsReady;
+        sendButton.interactable = ready;
+        inputField.interactable = ready;
     }
 
     private void OnDestroy()
@@ -26,8 +36,14 @@ public class ChatInputHandler : MonoBehaviour
         SendMessage();
     }
 
-    async void SendMessage()
+    public async void SendMessage()
     {
+        if (llm == null || !llm.IsReady)
+        {
+            chatOutput.text += "\nNPC: [LLM not ready yet]";
+            return;
+        }
+
         string userMessage = inputField.text.Trim();
         if (string.IsNullOrEmpty(userMessage)) return;
 
@@ -35,8 +51,8 @@ public class ChatInputHandler : MonoBehaviour
         inputField.text = "";
 
         string response = await llm.Ask(userMessage);
-
         chatOutput.text += $"\nNPC: {response}";
+
         inputField.ActivateInputField();
     }
 }
